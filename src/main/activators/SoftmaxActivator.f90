@@ -38,10 +38,9 @@ contains
         class(SoftmaxActivator), intent(inout) :: self
         real(kind=8), dimension(:,:), intent(in) :: dvalues
         real(kind=8), dimension(:,:), allocatable :: tempDInputs
-        real(kind=8), dimension(:), allocatable :: single_output, single_dvalue
         real(kind=8), dimension(:,:), allocatable :: diagflat, jacobian
         real(kind=8), dimension(:,:), allocatable :: activator_outputs
-        integer :: i, j, k
+        integer :: i, j
 
         if (.not.self%completed_forward) then
             print *, "Cannot perform a backward pass before a forward pass."
@@ -51,17 +50,20 @@ contains
         allocate(tempDInputs(size(dvalues, 1), size(dvalues, 2)))
         activator_outputs = self%getOutputs()
         do i = 1, size(activator_outputs, 1)
-            single_output = activator_outputs(i, :)
-            single_dvalue = dvalues(i, :)
             if (.not.allocated(diagflat)) then
-                allocate(diagflat(size(single_output), size(single_output)))
+                allocate(diagflat(size(activator_outputs, 2), &
+                    size(activator_outputs, 2)))
+                allocate(jacobian(size(activator_outputs, 2), &
+                    size(activator_outputs, 2)))
             end if
             diagflat = 0
-            do j = 1, size(single_output)
-                diagflat(j,j) = single_output(j)
+            do j = 1, size(activator_outputs, 2)
+                diagflat(j,j) = activator_outputs(i,j)
             end do
-            jacobian = diagflat - dot_product(single_output, single_output)
-            tempDInputs(i, :) = matmul(jacobian, single_dvalue)
+            jacobian = diagflat - spread(activator_outputs(i,:), 2, &
+                size(activator_outputs, 2)) * &
+                spread(activator_outputs(i,:), 1, size(activator_outputs, 2))
+            tempDInputs(i, :) = matmul(jacobian, dvalues(i, :))
         end do
         call self%setDInputs(tempDInputs)
     end subroutine softmax_backward

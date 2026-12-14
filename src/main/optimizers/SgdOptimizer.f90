@@ -31,7 +31,7 @@ contains
         self%decay_rate = decay_rate
         self%iterations = 0
         allocate(self%weight_momenta(weight_rows, weight_cols))
-        allocate(self%bias_momenta(weight_rows))
+        allocate(self%bias_momenta(weight_cols))
         self%weight_momenta = 0.0
         self%bias_momenta = 0.0
     end subroutine init
@@ -55,7 +55,7 @@ contains
     end function get_learningrate
 
     subroutine set_learningrate(self, learning_rate)
-        class(SgdOptimizer), intent(in) :: self
+        class(SgdOptimizer), intent(inout) :: self
         real(kind=8), intent(in) :: learning_rate
         if (learning_rate > 0.0) then
             self%learning_rate = learning_rate
@@ -72,7 +72,7 @@ contains
     end function get_decayrate
 
     subroutine set_decayrate(self, decay_rate)
-        class(SgdOptimizer), intent(in) :: self
+        class(SgdOptimizer), intent(inout) :: self
         real(kind=8), intent(in) :: decay_rate
         if (decay_rate > 0.0) then
             self%decay_rate = decay_rate
@@ -85,10 +85,11 @@ contains
     subroutine update_parameters(self, layer)
         class(SgdOptimizer), intent(inout) :: self
         class(DenseLayer), intent(inout) :: layer
-        real(kind=8), dimension(:,:), allocatable :: weight_update, bias_update
+        real(kind=8), dimension(:,:), allocatable :: weight_update
+        real(kind=8), dimension(:), allocatable :: bias_update
 
         call self%apply_decay()
-        if (self%momentum.not..eq.0.0) then
+        if (self%momentum /= 0.0d0) then
             weight_update = ((self%momentum * self%weight_momenta) &
                 - self%learning_rate * layer%getDWeights())
             bias_update = ((self%momentum * self%bias_momenta) &
@@ -108,8 +109,8 @@ contains
     subroutine apply_decay(self)
         class(SgdOptimizer), intent(inout) :: self
 
-        if (self%decay_rate.not..eq.0.0) then
-            self%learning_rate = self%learning rate * &
+        if (self%decay_rate /= 0.0d0) then
+            self%learning_rate = self%learning_rate * &
             (1 / (1 + (self%iterations * self%decay_rate)))
         end if        
     end subroutine apply_decay

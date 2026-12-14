@@ -55,9 +55,9 @@ contains
         temp_bcache = self%bias_cache + (temp_dbiases * temp_dbiases)
 
         temp_weights = temp_weights - &
-            ((learning_rate / sqrt(temp_wcache + self%epsilon)) * temp_dweights)
+            ((self%learning_rate / sqrt(temp_wcache + self%epsilon)) * temp_dweights)
         temp_biases = temp_biases - &
-            ((learning_rate / sqrt(temp_bcache + self%epsilon)) * temp_dbiases)
+            ((self%learning_rate / sqrt(temp_bcache + self%epsilon)) * temp_dbiases)
 
         call layer%setWeights(temp_weights)
         call layer%setBiases(temp_biases)
