@@ -15,19 +15,12 @@ contains
     subroutine relu_forward(self, layer)
         class(ReluActivator), intent(inout) :: self
         class(DenseLayer), intent(in) :: layer
-        real(kind=8), dimension(:,:), allocatable :: tempOutputs
-        integer :: i, j
+        real(kind=8), dimension(:,:), allocatable :: layerOutputs
 
-        allocate(tempOutputs(size(layer%getOutputs(), 1), &
-            size(layer%getOutputs(), 2)))
-
-        do i = 1, size(tempOutputs, 1)
-            do j = 1, size(tempOutputs, 2)
-                tempOutputs(i, j) = max(tempOutputs(i, j), 0.0)
-            end do
-        end do
-        call self%setOutputs(tempOutputs)
-        call self%setInputs(layer%getOutputs())
+        layerOutputs = layer%getOutputs()
+        call self%setInputs(layerOutputs)
+        layerOutputs = max(layerOutputs, 0.0d0)
+        call self%setOutputs(layerOutputs)
         self%completed_forward = .true.
     end subroutine relu_forward
 

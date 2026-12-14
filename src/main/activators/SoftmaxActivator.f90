@@ -25,16 +25,19 @@ contains
         maxes = spread(maxval(layerOutputs, 2), 2, size(maxes, 2))
         layerOutputs = layerOutputs - maxes
         ret = e_raise(layerOutputs)
-        ret = ret / (spread(sum(ret, 2), 2, size(maxes, 2)))
+        ret = ret / (spread(sum(ret, 2), 2, size(maxes, 2)) + 1e-8)
         call self%setOutputs(ret)
         self%completed_forward = .true.
     end subroutine softmax_forward
 
+    ! Performs a backward pass on a softmax function.
+    ! WARNING: Possibly bugged. It has caused frequent NaNs in calculations.
+    ! Strongly suggest using combined Softmax/Loss backward pass found in 
+    ! Loss.f90.
     subroutine softmax_backward(self, dvalues)
         class(SoftmaxActivator), intent(inout) :: self
         real(kind=8), dimension(:,:), intent(in) :: dvalues
         real(kind=8), dimension(:,:), allocatable :: tempDInputs
-        real(kind=8), dimension(:), allocatable :: single_output, single_dvalue
         real(kind=8), dimension(:,:), allocatable :: diagflat, jacobian
         real(kind=8), dimension(:,:), allocatable :: activator_outputs
         integer :: i, j
@@ -47,15 +50,20 @@ contains
         allocate(tempDInputs(size(dvalues, 1), size(dvalues, 2)))
         activator_outputs = self%getOutputs()
         do i = 1, size(activator_outputs, 1)
-            single_output = activator_outputs(i, :)
-            single_dvalue = dvalues(i, :)
-            allocate(diagflat(size(single_output), size(single_output)))
+            if (.not.allocated(diagflat)) then
+                allocate(diagflat(size(activator_outputs, 2), &
+                    size(activator_outputs, 2)))
+                allocate(jacobian(size(activator_outputs, 2), &
+                    size(activator_outputs, 2)))
+            end if
             diagflat = 0
-            do j = 1, size(single_output)
-                diagflat(j,j) = single_output(j)
+            do j = 1, size(activator_outputs, 2)
+                diagflat(j,j) = activator_outputs(i,j)
             end do
-            jacobian = diagflat - dot_product(single_output, single_output)
-            tempDInputs(i, :) = matmul(jacobian, single_dvalue)
+            jacobian = diagflat - spread(activator_outputs(i,:), 2, &
+                size(activator_outputs, 2)) * &
+                spread(activator_outputs(i,:), 1, size(activator_outputs, 2))
+            tempDInputs(i, :) = matmul(jacobian, dvalues(i, :))
         end do
         call self%setDInputs(tempDInputs)
     end subroutine softmax_backward
