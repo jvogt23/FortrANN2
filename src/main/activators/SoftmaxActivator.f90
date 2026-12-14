@@ -25,7 +25,7 @@ contains
         maxes = spread(maxval(layerOutputs, 2), 2, size(maxes, 2))
         layerOutputs = layerOutputs - maxes
         ret = e_raise(layerOutputs)
-        ret = ret / (spread(sum(ret, 2), 2, size(maxes, 2)) + 1e-8)
+        ret = ret / spread(sum(ret, 2), 2, size(maxes, 2))
         call self%setOutputs(ret)
         self%completed_forward = .true.
     end subroutine softmax_forward

@@ -147,8 +147,7 @@ program main
 
       ! go backwards
       call lossCalc%calcDLossDSoftmaxCombined(activator2%getOutputs(), y_true)
-      call activator2%backward(lossCalc%getDLoss())
-      call layer2%backward(activator2%getDInputs())
+      call layer2%backward(lossCalc%getDLoss())
       call activator1%backward(layer2%getDInputs())
       call layer1%backward(activator1%getDInputs())
 
