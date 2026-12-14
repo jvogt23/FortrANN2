@@ -53,12 +53,14 @@ contains
         class(Loss), intent(inout) :: self
         real(kind=8), dimension(:,:), intent(in) :: dvalues
         integer, dimension(:), intent(in) :: y_true
-        integer :: samples
+        integer :: samples, i
 
         samples = size(dvalues, 1)
         self%dInputs = dvalues
 
-        self%dInputs(:, y_true) = self%dInputs(:, y_true) - 1
+        do i = 1, samples
+            self%dInputs(i, y_true(i)) = self%dInputs(i, y_true(i)) - 1
+        end do
         self%dInputs = self%dInputs / samples
     end subroutine calcDLossDSoftmaxCombined
 
