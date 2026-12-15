@@ -1,4 +1,5 @@
 program test_suite
+  use mod_tensor, only: Tensor
   use cls_DenseLayer, only: DenseLayer
   use cls_ReluActivator, only: ReluActivator
   use cls_SoftmaxActivator, only: SoftmaxActivator
@@ -26,12 +27,28 @@ program test_suite
 
 contains
 
+  function to_tensor(matrix) result(t)
+    real(kind=8), intent(in) :: matrix(:,:)
+    type(Tensor) :: t
+
+    t%extents = shape(matrix)
+    t%values = pack(matrix, .true.)
+  end function to_tensor
+
+  function to_matrix(t) result(matrix)
+    type(Tensor), intent(in) :: t
+    real(kind=8), allocatable :: matrix(:,:)
+
+    matrix = reshape(t%values, [t%extents(1), t%extents(2)])
+  end function to_matrix
+
   subroutine assert_close(actual, expected, label)
     real(kind=8), intent(in) :: actual, expected
     character(*), intent(in) :: label
     real(kind=8), parameter :: tolerance = 1.0d-7
 
-    if (abs(actual - expected) > tolerance) then
+    ! Written this way so that a NaN fails
+    if (.not. (abs(actual - expected) <= tolerance)) then
       print *, "FAIL:", label, "actual=", actual, "expected=", expected
       failures = failures + 1
     end if
@@ -77,8 +94,6 @@ contains
     real(kind=8) :: dvalues(2,2)
     real(kind=8) :: expected_outputs(2,2), expected_dweights(2,2)
     real(kind=8) :: expected_dbiases(2), expected_dinputs(2,2)
-    real(kind=8), allocatable :: plus_loss(:,:), minus_loss(:,:)
-    real(kind=8), allocatable :: outputs(:,:)
     real(kind=8) :: eps, plus_value, minus_value
     real(kind=8), allocatable :: numerical_dweights(:,:)
     integer :: i, j
@@ -91,13 +106,13 @@ contains
     call layer%init(2,2)
     call layer%setWeights(weights)
     call layer%setBiases(biases)
-    call layer%forward(inputs)
+    call layer%forward(to_tensor(inputs))
 
     expected_outputs = reshape([5.5d0, 11.5d0, 4.75d0, 8.75d0], [2,2])
-    outputs = layer%getOutputs()
-    call assert_matrix_close(outputs, expected_outputs, "Dense forward")
+    call assert_matrix_close(to_matrix(layer%getOutputs()), &
+        expected_outputs, "Dense forward")
 
-    call layer%backward(dvalues)
+    call layer%backward(to_tensor(dvalues))
     expected_dweights = reshape([10.0d0, 14.0d0, 14.0d0, 20.0d0], [2,2])
     expected_dbiases = [4.0d0, 6.0d0]
     expected_dinputs = reshape([-1.0d0, -1.0d0, 8.0d0, 18.0d0], [2,2])
@@ -105,7 +120,7 @@ contains
         "Dense dweights")
     call assert_vector_close(layer%getDBiases(), expected_dbiases, &
         "Dense dbiases")
-    call assert_matrix_close(layer%getDInputs(), expected_dinputs, &
+    call assert_matrix_close(to_matrix(layer%getDInputs()), expected_dinputs, &
         "Dense dinputs")
 
     eps = 1.0d-5
@@ -113,15 +128,13 @@ contains
       do j = 1, 2
         weights(i,j) = weights(i,j) + eps
         call layer%setWeights(weights)
-        call layer%forward(inputs)
-        plus_loss = dvalues * layer%getOutputs()
-        plus_value = sum(plus_loss)
+        call layer%forward(to_tensor(inputs))
+        plus_value = sum(dvalues * to_matrix(layer%getOutputs()))
 
         weights(i,j) = weights(i,j) - 2.0d0 * eps
         call layer%setWeights(weights)
-        call layer%forward(inputs)
-        minus_loss = dvalues * layer%getOutputs()
-        minus_value = sum(minus_loss)
+        call layer%forward(to_tensor(inputs))
+        minus_value = sum(dvalues * to_matrix(layer%getOutputs()))
 
         weights(i,j) = weights(i,j) + eps
         numerical_dweights = layer%getDWeights()
@@ -147,17 +160,17 @@ contains
     call layer%init(2,2)
     call layer%setWeights(weights)
     call layer%setBiases(biases)
-    call layer%forward(inputs)
+    call layer%forward(to_tensor(inputs))
     call activator%forward(layer)
 
     expected_outputs = reshape([0.0d0, 3.0d0, 2.0d0, 0.0d0], [2,2])
-    call assert_matrix_close(activator%getOutputs(), expected_outputs, &
-        "ReLU forward")
+    call assert_matrix_close(to_matrix(activator%getOutputs()), &
+        expected_outputs, "ReLU forward")
 
-    call activator%backward(dvalues)
+    call activator%backward(to_tensor(dvalues))
     expected_dinputs = reshape([0.0d0, 3.0d0, -2.0d0, 0.0d0], [2,2])
-    call assert_matrix_close(activator%getDInputs(), expected_dinputs, &
-        "ReLU backward")
+    call assert_matrix_close(to_matrix(activator%getDInputs()), &
+        expected_dinputs, "ReLU backward")
   end subroutine test_relu
 
   subroutine test_softmax()
@@ -165,7 +178,7 @@ contains
     type(DenseLayer) :: layer
     type(SoftmaxActivator) :: activator
     real(kind=8) :: inputs(1,3), weights(3,3), biases(3)
-    real(kind=8) :: dvalues(1,3), logits(1,3)
+    real(kind=8) :: dvalues(1,3)
     real(kind=8) :: probabilities(1,3)
     real(kind=8) :: expected(1,3), expected_dinputs(1,3)
     real(kind=8) :: eps, plus_value, minus_value, denominator
@@ -182,10 +195,10 @@ contains
     call layer%init(3,3)
     call layer%setWeights(weights)
     call layer%setBiases(biases)
-    call layer%forward(inputs)
+    call layer%forward(to_tensor(inputs))
     call activator%forward(layer)
 
-    probabilities = activator%getOutputs()
+    probabilities = to_matrix(activator%getOutputs())
     denominator = exp(1.0d0) + exp(1.0d0) + exp(1.0d0)
     expected = reshape([exp(1.0d0)/denominator, &
                         exp(1.0d0)/denominator, &
@@ -196,33 +209,31 @@ contains
     biases = [log(0.2d0)-1.0d0, log(0.3d0)-1.0d0, &
               log(0.5d0)-1.0d0]
     call layer%setBiases(biases)
-    call layer%forward(inputs)
+    call layer%forward(to_tensor(inputs))
     call activator%forward(layer)
-    probabilities = activator%getOutputs()
-    call activator%backward(dvalues)
+    call activator%backward(to_tensor(dvalues))
 
     expected_dinputs = reshape([-0.26d0, -0.09d0, 0.35d0], [1,3])
-    call assert_matrix_close(activator%getDInputs(), expected_dinputs, &
-        "Softmax backward analytic")
+    call assert_matrix_close(to_matrix(activator%getDInputs()), &
+        expected_dinputs, "Softmax backward analytic")
 
     eps = 1.0d-6
-    logits = reshape([2.0d0, 3.0d0, 4.0d0], [1,3])
     do i = 1, 3
       biases(i) = biases(i) + eps
       call layer%setBiases(biases)
-      call layer%forward(inputs)
+      call layer%forward(to_tensor(inputs))
       call activator%forward(layer)
-      plus_value = sum(dvalues * activator%getOutputs())
+      plus_value = sum(dvalues * to_matrix(activator%getOutputs()))
 
       biases(i) = biases(i) - 2.0d0 * eps
       call layer%setBiases(biases)
-      call layer%forward(inputs)
+      call layer%forward(to_tensor(inputs))
       call activator%forward(layer)
-      minus_value = sum(dvalues * activator%getOutputs())
+      minus_value = sum(dvalues * to_matrix(activator%getOutputs()))
 
       biases(i) = biases(i) + eps
       call layer%setBiases(biases)
-      numerical_dinputs = activator%getDInputs()
+      numerical_dinputs = to_matrix(activator%getDInputs())
       call assert_close((plus_value-minus_value)/(2.0d0*eps), &
           numerical_dinputs(1,i), "Softmax numerical backward")
     end do
@@ -241,20 +252,21 @@ contains
                              0.1d0, 0.3d0], [2,3])
     actual = [1, 2]
 
-    call loss_calculator%calculateLoss(probabilities, actual)
+    call loss_calculator%calculateLoss(to_tensor(probabilities), actual)
     expected_loss = (-log(0.7d0) - log(0.5d0)) / 2.0d0
     call assert_close(loss_calculator%getLoss(), expected_loss, &
         "Cross entropy loss")
 
-    call loss_calculator%calcDLossDSoftmaxCombined(probabilities, actual)
+    call loss_calculator%calcDLossDSoftmaxCombined( &
+        to_tensor(probabilities), actual)
     expected_gradient = probabilities
     expected_gradient(1,1) = expected_gradient(1,1) - 1.0d0
     expected_gradient(2,2) = expected_gradient(2,2) - 1.0d0
     expected_gradient = expected_gradient / 2.0d0
-    call assert_matrix_close(loss_calculator%getDLoss(), &
+    call assert_matrix_close(to_matrix(loss_calculator%getDLoss()), &
         expected_gradient, "Combined softmax-loss gradient")
 
-    call accuracy_calculator%calculate(probabilities, actual)
+    call accuracy_calculator%calculate(to_tensor(probabilities), actual)
     call assert_close(accuracy_calculator%getAccuracy(), 1.0d0, "Accuracy")
   end subroutine test_loss_and_accuracy
 
@@ -273,8 +285,8 @@ contains
     call layer%init(2,2)
     call layer%setWeights(weights)
     call layer%setBiases(biases)
-    call layer%forward(inputs)
-    call layer%backward(dvalues)
+    call layer%forward(to_tensor(inputs))
+    call layer%backward(to_tensor(dvalues))
     dweights = layer%getDWeights()
     dbiases = layer%getDBiases()
 
@@ -303,8 +315,8 @@ contains
     call layer%init(2,2)
     call layer%setWeights(weights)
     call layer%setBiases(biases)
-    call layer%forward(inputs)
-    call layer%backward(dvalues)
+    call layer%forward(to_tensor(inputs))
+    call layer%backward(to_tensor(dvalues))
     dweights = layer%getDWeights()
     dbiases = layer%getDBiases()
 
@@ -331,7 +343,7 @@ contains
     integer, intent(in) :: actual(:)
     real(kind=8), intent(out) :: result
 
-    call layer1%forward(inputs)
+    call layer1%forward(to_tensor(inputs))
     call activator1%forward(layer1)
     call layer2%forward(activator1%getOutputs())
     call activator2%forward(layer2)
@@ -368,11 +380,8 @@ contains
     call layer2%setWeights(weights2)
     call layer2%setBiases(biases2)
 
-    call layer1%forward(inputs)
-    call activator1%forward(layer1)
-    call layer2%forward(activator1%getOutputs())
-    call activator2%forward(layer2)
-    call loss_calculator%calculateLoss(activator2%getOutputs(), actual)
+    call network_loss(layer1, activator1, layer2, activator2, &
+                      loss_calculator, inputs, actual, plus_loss)
     call loss_calculator%calcDLossDSoftmaxCombined( &
         activator2%getOutputs(), actual)
     call layer2%backward(loss_calculator%getDLoss())

@@ -1,4 +1,5 @@
 module cls_Loss
+    use mod_tensor, only: Tensor
     implicit none
 
     type, public :: Loss
@@ -13,13 +14,16 @@ module cls_Loss
     
 contains
 
-    subroutine calculateLoss(self, outputs, actual)
+    subroutine calculateLoss(self, predicted, actual)
         class(Loss), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: outputs
+        type(Tensor), intent(in) :: predicted
         integer, dimension(:), intent(in) :: actual
         real(kind=8), dimension(:), allocatable :: sample_losses
-        real(kind=8), dimension(:,:), allocatable :: clipped_predictions
+        real(kind=8), dimension(:,:), allocatable :: outputs, clipped_predictions
         integer :: i, j
+
+        outputs = reshape(predicted%values, &
+            [predicted%extents(1), predicted%extents(2)])
 
         if (size(outputs, 1).ne.size(actual)) then
             print *, "Arguments 'outputs' and 'actual' must have an equal"
@@ -51,12 +55,13 @@ contains
 
     subroutine calcDLossDSoftmaxCombined(self, dvalues, y_true)
         class(Loss), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: dvalues
+        type(Tensor), intent(in) :: dvalues
         integer, dimension(:), intent(in) :: y_true
         integer :: samples, i
 
-        samples = size(dvalues, 1)
-        self%dInputs = dvalues
+        samples = dvalues%extents(1)
+        self%dInputs = reshape(dvalues%values, &
+            [dvalues%extents(1), dvalues%extents(2)])
 
         do i = 1, samples
             self%dInputs(i, y_true(i)) = self%dInputs(i, y_true(i)) - 1
@@ -73,8 +78,9 @@ contains
 
     function getDLoss(self) result(dlossv)
         class(Loss), intent(in) :: self
-        real(kind=8), dimension(:,:), ALLOCATABLE :: dlossv
-        dlossv = self%dInputs
+        type(Tensor) :: dlossv
+        dlossv%extents = shape(self%dInputs)
+        dlossv%values = pack(self%dInputs, .true.)
     end function getDLoss
 
-end module cls_Loss 
+end module cls_Loss

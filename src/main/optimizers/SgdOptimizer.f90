@@ -4,7 +4,7 @@ module cls_SgdOptimizer
 ! TODO: Make Learning rate and decay getter, setter
     type, public :: SgdOptimizer
         integer, private :: iterations
-        real(kind=8), private :: momentum, learning_rate, decay_rate
+        real(kind=8), private :: momentum, learning_rate, starting_learning_rate, decay_rate
         real(kind=8), dimension(:,:), allocatable, private :: weight_momenta
         real(kind=8), dimension(:), allocatable, private :: bias_momenta
     contains
@@ -28,6 +28,7 @@ contains
         integer, intent(in) :: weight_rows, weight_cols
         self%momentum = momentum
         self%learning_rate = learning_rate
+        self%starting_learning_rate = learning_rate
         self%decay_rate = decay_rate
         self%iterations = 0
         allocate(self%weight_momenta(weight_rows, weight_cols))
@@ -110,7 +111,7 @@ contains
         class(SgdOptimizer), intent(inout) :: self
 
         if (self%decay_rate /= 0.0d0) then
-            self%learning_rate = self%learning_rate * &
+            self%learning_rate = self%starting_learning_rate * &
             (1 / (1 + (self%iterations * self%decay_rate)))
         end if        
     end subroutine apply_decay

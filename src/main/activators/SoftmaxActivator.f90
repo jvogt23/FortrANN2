@@ -1,4 +1,5 @@
 module cls_SoftmaxActivator
+    use mod_tensor, only: Tensor
     use cls_DenseLayer, only: DenseLayer
     use cls_Activator, only: Activator
     use mod_math_utils, only: e_raise
@@ -16,9 +17,11 @@ contains
     subroutine softmax_forward(self, layer)
         class(SoftmaxActivator), intent(inout) :: self
         class(DenseLayer), intent(in) :: layer
+        type(Tensor) :: t
         real(kind=8), dimension(:,:), allocatable :: maxes, ret, layerOutputs
 
-        layerOutputs = layer%getOutputs()
+        t = layer%getOutputs()
+        layerOutputs = reshape(t%values, [t%extents(1), t%extents(2)])
         allocate(maxes(size(layerOutputs, 1), size(layerOutputs, 2)))
         allocate(ret(size(layerOutputs, 1), size(layerOutputs, 2)))
 
@@ -36,8 +39,9 @@ contains
     ! Loss.f90.
     subroutine softmax_backward(self, dvalues)
         class(SoftmaxActivator), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: dvalues
-        real(kind=8), dimension(:,:), allocatable :: tempDInputs
+        type(Tensor), intent(in) :: dvalues
+        type(Tensor) :: t
+        real(kind=8), dimension(:,:), allocatable :: tempDInputs, grads
         real(kind=8), dimension(:,:), allocatable :: diagflat, jacobian
         real(kind=8), dimension(:,:), allocatable :: activator_outputs
         integer :: i, j
@@ -47,8 +51,11 @@ contains
             stop
         end if
 
-        allocate(tempDInputs(size(dvalues, 1), size(dvalues, 2)))
-        activator_outputs = self%getOutputs()
+        grads = reshape(dvalues%values, &
+            [dvalues%extents(1), dvalues%extents(2)])
+        allocate(tempDInputs(size(grads, 1), size(grads, 2)))
+        t = self%getOutputs()
+        activator_outputs = reshape(t%values, [t%extents(1), t%extents(2)])
         do i = 1, size(activator_outputs, 1)
             if (.not.allocated(diagflat)) then
                 allocate(diagflat(size(activator_outputs, 2), &
@@ -63,7 +70,7 @@ contains
             jacobian = diagflat - spread(activator_outputs(i,:), 2, &
                 size(activator_outputs, 2)) * &
                 spread(activator_outputs(i,:), 1, size(activator_outputs, 2))
-            tempDInputs(i, :) = matmul(jacobian, dvalues(i, :))
+            tempDInputs(i, :) = matmul(jacobian, grads(i, :))
         end do
         call self%setDInputs(tempDInputs)
     end subroutine softmax_backward

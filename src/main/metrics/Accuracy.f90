@@ -8,6 +8,7 @@
 ! where the correct value should be.
 
 module cls_Accuracy
+    use mod_tensor, only: Tensor
     implicit none
 
     type :: Accuracy
@@ -22,16 +23,20 @@ contains
     ! Calculates the accuracy of a probability matrix against
     ! a vector providing the column for each row that should have the highest
     ! probability. Updates self%accuracy and returns nothing.
-    ! @param probabilities - Real m*n matrix of probability row vectors
+    ! @param predicted - Tensor of m*n probability row vectors
     ! @param actual - Integer m-vector of indices in each row of probabilities
     !                 where the highest probability should lie
-    subroutine calculate(self, probabilities, actual)
+    subroutine calculate(self, predicted, actual)
         class(Accuracy), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: probabilities
+        type(Tensor), intent(in) :: predicted
         integer, dimension(:), intent(in) :: actual
+        real(kind=8), dimension(:,:), allocatable :: probabilities
         integer, dimension(:), allocatable :: predictions
         integer :: i
         real(kind=8) :: predEqActual
+
+        probabilities = reshape(predicted%values, &
+            [predicted%extents(1), predicted%extents(2)])
 
         if(size(probabilities, 1) .ne. size(actual)) then
             print *, "Accuracy::calculate: An argument constraint was violated."

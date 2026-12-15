@@ -1,4 +1,5 @@
 module cls_ReluActivator
+    use mod_tensor, only: Tensor
     use cls_Activator, only: Activator
     use cls_DenseLayer, only: DenseLayer
     implicit none
@@ -15,9 +16,11 @@ contains
     subroutine relu_forward(self, layer)
         class(ReluActivator), intent(inout) :: self
         class(DenseLayer), intent(in) :: layer
+        type(Tensor) :: t
         real(kind=8), dimension(:,:), allocatable :: layerOutputs
 
-        layerOutputs = layer%getOutputs()
+        t = layer%getOutputs()
+        layerOutputs = reshape(t%values, [t%extents(1), t%extents(2)])
         call self%setInputs(layerOutputs)
         layerOutputs = max(layerOutputs, 0.0d0)
         call self%setOutputs(layerOutputs)
@@ -26,7 +29,7 @@ contains
 
     subroutine relu_backward(self, dvalues)
         class(ReluActivator), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: dvalues
+        type(Tensor), intent(in) :: dvalues
         real(kind=8), dimension(:,:), allocatable :: tempDInputs, tempInputs
         integer :: i, j
 
@@ -35,8 +38,8 @@ contains
             stop
         end if
 
-        allocate(tempDInputs(size(dvalues, 1), size(dvalues, 2)))
-        tempDInputs = dvalues
+        tempDInputs = reshape(dvalues%values, &
+            [dvalues%extents(1), dvalues%extents(2)])
         tempInputs = self%getInputs()
         
         do i = 1, size(tempInputs, 1)

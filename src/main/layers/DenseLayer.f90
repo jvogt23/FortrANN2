@@ -1,5 +1,6 @@
 module cls_DenseLayer
     use mod_math_utils
+    use mod_tensor, only: Tensor
     use cls_Layer, only: Layer
     implicit none
 
@@ -11,6 +12,7 @@ module cls_DenseLayer
         real(kind=8), dimension(:,:), private, allocatable :: dweights
         real(kind=8), dimension(:,:), private, allocatable :: dinputs
         real(kind=8), dimension(:), private, allocatable :: dbiases
+        integer, private :: nInputs, nNeurons
     contains
         procedure, public :: init => dl_init
         procedure, public :: forward => dl_forward
@@ -38,74 +40,97 @@ contains
 
         self%weights = tempWeights
         self%biases = tempBiases
+        self%nInputs = nInputs
+        self%nNeurons = nNeurons
     end subroutine dl_init
 
     subroutine dl_forward(self, input)
         class(DenseLayer), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: input
-        real(kind=8), dimension(:,:), allocatable :: spreadBias
+        type(Tensor), target, intent(in) :: input
+        real(kind=8), dimension(:,:), pointer :: p_input
 
-        if (allocated(self%inputs)) then
-            deallocate(self%inputs)
+        if (.not.allocated(self%weights)) then
+            print *, "No weights on this layer. May not have been initialized."
+            error stop 1
         end if
-        allocate(self%inputs(size(input, 1), size(input, 2)))
-        self%inputs = input
 
-        spreadBias = spread(self%biases, 1, size(input, 1))
+        if (.not.allocated(input%values) .or. .not.allocated(input%extents)) then
+            print *, "Input tensor is empty."
+            error stop 1
+        end if
 
-        self%outputs = matmul(input, self%weights) + spreadBias
+        if (size(input%extents) /= 2) then
+            print *, "Input must have extents (batch, nInputs)."
+            error stop 1
+        end if
+
+        if (input%extents(2) /= self%nInputs .or. &
+            size(input%values) /= product(input%extents)) then
+            print *, "Input shape does not match this layer."
+            error stop 1
+        end if
+
+        p_input(1:input%extents(1), 1:self%nInputs) => input%values
+
+        self%inputs = p_input
+
+        self%outputs = matmul(p_input, self%weights) + spread(self%biases, 1, size(p_input, 1))
     end subroutine dl_forward
 
     subroutine dl_backward(self, dActivator)
         class(DenseLayer), intent(inout) :: self
-        real(kind=8), dimension(:,:), intent(in) :: dActivator
+        type(Tensor), target, intent(in) :: dActivator
+        real(kind=8), dimension(:,:), pointer :: p_dActivator
 
         if (.not.allocated(self%weights)) then
             print *, "No weights on this layer. May not have been initialized."
-            stop
+            error stop 1
         end if
 
         if (.not.allocated(self%biases)) then
             print *, "No biases on this layer. May not have been initialized."
-            stop
+            error stop 1
         end if
 
         if (.not.allocated(self%inputs)) then
             print *, "Cannot run a backward pass without a saved set of inputs"
             print *, "from a previous forward pass."
-            stop
+            error stop 1
         end if
 
-        if (allocated(self%dweights)) then
-            deallocate(self%dweights)
-        end if
-        if (allocated(self%dinputs)) then
-            deallocate(self%dinputs)
-        end if
-        if (allocated(self%dbiases)) then
-            deallocate(self%dbiases)
+        if (.not.allocated(dActivator%values) .or. .not.allocated(dActivator%extents)) then
+            print *, "Gradient tensor is empty."
+            error stop 1
         end if
 
-        allocate(self%dbiases(size(self%biases)))
-        allocate(self%dweights(size(transpose(self%inputs), 1), &
-            size(dActivator, 2)))
-        allocate(self%dinputs(size(dActivator, 1), &
-            size(transpose(self%weights), 2)))
-        
-        self%dbiases = sum(dActivator, 1)
-        self%dweights = matmul(transpose(self%inputs), dActivator)
-        self%dinputs = matmul(dActivator, transpose(self%weights))
+        if (size(dActivator%extents) /= 2) then
+            print *, "Gradients must have extents (batch, nNeurons)."
+            error stop 1
+        end if
+
+        if (any(dActivator%extents /= [size(self%inputs, 1), self%nNeurons]) .or. &
+            size(dActivator%values) /= product(dActivator%extents)) then
+            print *, "Gradients from next layer are not the correct shape."
+            error stop 1
+        end if
+
+        p_dActivator(1:size(self%inputs, 1), 1:self%nNeurons) => dActivator%values
+
+        self%dbiases = sum(p_dActivator, 1)
+        self%dweights = matmul(transpose(self%inputs), p_dActivator)
+        self%dinputs = matmul(p_dActivator, transpose(self%weights))
     end subroutine dl_backward
 
     function getOutputs(self) result(outputs)
-        real(kind=8), dimension(:,:), allocatable :: outputs
         class(DenseLayer), intent(in) :: self
+        type(Tensor) :: outputs
 
         if (.not.allocated(self%outputs)) then
-            allocate(outputs(0,0))
+            outputs%extents = [0, 0]
+            allocate(outputs%values(0))
         else
-            allocate(outputs(size(self%outputs, 1), size(self%outputs, 2)))
-            outputs = self%outputs
+            outputs%extents = shape(self%outputs)
+            outputs%values = pack(self%outputs, .true.)
         end if
     end function getOutputs
 
@@ -155,18 +180,24 @@ contains
 
     function getDInputs(self) result(dinputs)
         class(DenseLayer), intent(in) :: self
-        real(kind=8), dimension(:,:), allocatable :: dinputs
+        type(Tensor) :: dinputs
 
         if (.not.allocated(self%dinputs)) then
-            allocate(dinputs(0,0))
+            dinputs%extents = [0, 0]
+            allocate(dinputs%values(0))
         else
-            dinputs = self%dinputs
+            dinputs%extents = shape(self%dinputs)
+            dinputs%values = pack(self%dinputs, .true.)
         end if
     end function getDInputs
 
     subroutine setWeights(self, weights)
         class(DenseLayer), intent(inout) :: self
         real(kind=8), dimension(:,:), intent(in) :: weights
+        if (size(weights, 1) /= self%nInputs .or. size(weights, 2) /= self%nNeurons) then
+            print *, "Weights must be of shape (nInputs, nNeurons)"
+            error stop 1
+        end if
         self%weights = weights
     end subroutine setWeights
 

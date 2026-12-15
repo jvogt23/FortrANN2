@@ -1,5 +1,6 @@
 program main
   use mod_print_utils, only: print_matrix
+  use mod_tensor, only: Tensor
   use cls_DenseLayer, only: DenseLayer
   use mod_math_utils, only: rand_normal_mat, rand_normal_arr
   use cls_Accuracy, only: Accuracy
@@ -20,6 +21,9 @@ program main
   ! Data and y_true. y_true is 1-dimensional (not one-hot)
   real(kind=8), dimension(:,:), allocatable :: x
   integer, dimension(:), allocatable :: y_true
+
+  ! Network input
+  type(Tensor) :: x_tensor
 
   ! Neural network layers, activators
   type(DenseLayer) :: layer1
@@ -57,6 +61,9 @@ program main
   call csv%get(2, csv_read_output, status_ok)
   x(:,2) = csv_read_output
 
+  x_tensor%extents = shape(x)
+  x_tensor%values = pack(x, .true.)
+
   csv_path = "y.csv"
   call csv%read(csv_path, status_ok=status_ok)
   call check_status(status_ok, "read y")
@@ -89,7 +96,7 @@ program main
       call layer2%setBiases(&
         bestL2Biases + 0.05 * rand_normal_arr(size(bestL2Biases)))
 
-      call layer1%forward(x)
+      call layer1%forward(x_tensor)
       call activator1%forward(layer1)
       call layer2%forward(activator1%getOutputs())
       call activator2%forward(layer2)
@@ -138,10 +145,11 @@ program main
     call layer2%init(3, 3)
                               ! TODO: Add feedback stuff and test 
     do i = 1, 100
-      call layer1%forward(x)
+      call layer1%forward(x_tensor)
       call activator1%forward(layer1)
       call layer2%forward(activator1%getOutputs())
       call activator2%forward(layer2)
+
       call lossCalc%calculateLoss(activator2%getOutputs(), y_true)
       call accuracyCalc%calculate(activator2%getOutputs(), y_true)
 

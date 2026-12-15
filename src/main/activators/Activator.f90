@@ -6,6 +6,7 @@
 ! function.
 
 module cls_Activator
+    use mod_tensor, only: Tensor
     use cls_DenseLayer, only: DenseLayer
     implicit none
 
@@ -34,9 +35,9 @@ module cls_Activator
         end subroutine forward
 
         subroutine backward(self, dvalues)
-            import :: Activator
+            import :: Activator, Tensor
             class(Activator), intent(inout) :: self
-            real(kind=8), dimension(:,:), intent(in) :: dvalues
+            type(Tensor), intent(in) :: dvalues
         end subroutine backward
     end interface
 
@@ -49,7 +50,6 @@ contains
         if(.not.allocated(self%inputs)) then
             allocate(inputs(0,0))
         else
-            allocate(inputs(size(self%inputs, 1), size(self%inputs, 2)))
             inputs = self%inputs
         end if
     end function getInputs
@@ -63,13 +63,14 @@ contains
 
     function getOutputs(self) result (outputs)
         class(Activator), intent(in) :: self
-        real(kind=8), dimension(:,:), allocatable :: outputs
+        type(Tensor) :: outputs
 
         if(.not.allocated(self%outputs)) then
-            allocate(outputs(0,0))
+            outputs%extents = [0, 0]
+            allocate(outputs%values(0))
         else
-            allocate(outputs(size(self%outputs, 1), size(self%outputs, 2)))
-            outputs = self%outputs
+            outputs%extents = shape(self%outputs)
+            outputs%values = pack(self%outputs, .true.)
         end if
     end function getOutputs
 
@@ -82,14 +83,14 @@ contains
 
     function getDInputs(self) result (dInputs)
         class(Activator), intent(in) :: self
-        real(kind=8), dimension(:,:), allocatable :: dInputs
+        type(Tensor) :: dInputs
 
         if(.not.allocated(self%dInputs)) then
-            allocate(dInputs(0,0))
+            dInputs%extents = [0, 0]
+            allocate(dInputs%values(0))
         else
-            allocate(dInputs(size(self%dInputs, 1),  & 
-                size(self%dInputs, 2)))
-            dInputs = self%dInputs
+            dInputs%extents = shape(self%dInputs)
+            dInputs%values = pack(self%dInputs, .true.)
         end if
     end function getDInputs
 

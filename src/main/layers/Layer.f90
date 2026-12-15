@@ -5,35 +5,30 @@
 ! a forward and backward method for passing data through the layer.
 
 module cls_Layer
+    use mod_tensor, only: Tensor
     implicit none
 
     type, abstract, public :: Layer
 
     contains
 
-        procedure(init), public, deferred :: init
         procedure(forward), public, deferred :: forward
         procedure(backward), public, deferred :: backward
 
     end type Layer
 
     abstract interface
-        subroutine init(self, nInputs, nNeurons)
-            import :: Layer
-            class(Layer), intent(inout) :: self
-            integer, intent(in) :: nInputs, nNeurons
-        end subroutine init
 
         subroutine forward(self, input)
-            import :: Layer
+            import :: Layer, Tensor
             class(Layer), intent(inout) :: self
-            real(kind=8), dimension(:,:), intent(in) :: input
+            type(Tensor), target, intent(in) :: input
         end subroutine forward
 
         subroutine backward(self, dActivator)
-            import :: Layer
+            import :: Layer, Tensor
             class(Layer), intent(inout) :: self
-            real(kind=8), dimension(:,:), intent(in) :: dActivator
+            type(Tensor), target, intent(in) :: dActivator
         end subroutine backward
     end interface
 
